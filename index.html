@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tableau de bord météo — Paris · Tokyo · New York</title>
+<style>
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+
+  :root{
+    --bg:#f0f4f8;
+    --surface:#ffffff;
+    --text:#1a1a2e;
+    --text-secondary:#4a5568;
+    --border:rgba(0,0,0,.08);
+    --shadow:0 1px 3px rgba(0,0,0,.06),0 4px 16px rgba(0,0,0,.04);
+    --shadow-hover:0 2px 6px rgba(0,0,0,.08),0 8px 28px rgba(0,0,0,.06);
+    --accent-paris:#e74c3c;
+    --accent-tokyo:#e84393;
+    --accent-nyc:#0984e3;
+    --chart-bg:rgba(0,0,0,.03);
+    --toggle-bg:#e2e8f0;
+    --toggle-dot:#ffffff;
+    --divider:rgba(0,0,0,.06);
+    --badge-bg:rgba(0,0,0,.04);
+    --icon-sun:#f6ad55;
+    --icon-moon:#a0aec0;
+  }
+
+  [data-theme="dark"]{
+    --bg:#0f0f1a;
+    --surface:#1a1a2e;
+    --text:#e8e8f0;
+    --text-secondary:#a0aec0;
+    --border:rgba(255,255,255,.08);
+    --shadow:0 1px 3px rgba(0,0,0,.3),0 4px 16px rgba(0,0,0,.25);
+    --shadow-hover:0 2px 6px rgba(0,0,0,.4),0 8px 28px rgba(0,0,0,.35);
+    --chart-bg:rgba(255,255,255,.04);
+    --toggle-bg:#2d3748;
+    --toggle-dot:#e2e8f0;
+    --divider:rgba(255,255,255,.06);
+    --badge-bg:rgba(255,255,255,.06);
+  }
+
+  body{
+    font-family:'Segoe UI',system-ui,-apple-system,sans-serif;
+    background:var(--bg);
+    color:var(--text);
+    min-height:100vh;
+    transition:background .5s ease,color .5s ease;
+    line-height:1.5;
+  }
+
+  /* ── Header ── */
+  .header{
+    display:flex;
+    flex-wrap:wrap;
+    align-items:center;
+    justify-content:space-between;
+    gap:1rem;
+    padding:1.5rem 2rem;
+    max-width:1200px;
+    margin:0 auto;
+  }
+
+  .header-title{
+    font-size:1.5rem;
+    font-weight:700;
+    letter-spacing:-0.02em;
+    background:linear-gradient(135deg,var(--accent-paris),var(--accent-tokyo) 50%,var(--accent-nyc));
+    -webkit-background-clip:text;
+    background-clip:text;
+    -webkit-text-fill-color:transparent;
+  }
+
+  .header-controls{
+    display:flex;
+    align-items:center;
+    gap:.75rem;
+    flex-wrap:wrap;
+  }
+
+  /* ── Unit Toggle ── */
+  .unit-toggle{
+    display:flex;
+    background:var(--toggle-bg);
+    border-radius:2rem;
+    padding:3px;
+    transition:background .4s ease;
+  }
+
+  .unit-btn{
+    border:none;
+    background:none;
+    padding:.4rem 1rem;
+    border-radius:2rem;
+    font-size:.85rem;
+    font-weight:600;
+    cursor:pointer;
+    color:var(--text-secondary);
+    transition:all .3s ease;
+    position:relative;
+    white-space:nowrap;
+  }
+
+  .unit-btn[aria-pressed="true"]{
+    background:var(--surface);
+    color:var(--text);
+    box-shadow:0 1px 3px rgba(0,0,0,.12);
+  }
+
+  .unit-btn:focus-visible{
+    outline:2px solid var(--accent-nyc);
+    outline-offset:2px;
+  }
+
+  /* ── Theme Toggle ── */
+  .theme-btn{
+    width:44px;height:44px;
+    border-radius:50%;
+    border:2px solid var(--border);
+    background:var(--surface);
+    cursor:pointer;
+    display:grid;place-items:center;
+    font-size:1.2rem;
+    transition:all .4s ease;
+    box-shadow:var(--shadow);
+    position:relative;
+  }
+
+  .theme-btn:hover{box-shadow:var(--shadow-hover);transform:scale(1.05)}
+  .theme-btn:focus-visible{outline:2px solid var(--accent-nyc);outline-offset:3px}
+
+  .theme-btn .icon-sun,.theme-btn .icon-moon{
+    position:absolute;
+    transition:opacity .4s ease,transform .4s ease;
+  }
+
+  [data-theme="light"] .theme-btn .icon-sun{opacity:1;transform:rotate(0)}
+  [data-theme="light"] .theme-btn .icon-moon{opacity:0;transform:rotate(90deg)}
+
+  [data-theme="dark"] .theme-btn .icon-sun{opacity:0;transform:rotate(-90deg)}
+  [data-theme="dark"] .theme-btn .icon-moon{opacity:1;transform:rotate(0)}
+
+  /* ── Grid ── */
+  .grid{
+    display:grid;
+    grid-template-columns:repeat(3,1fr);
+    gap:1.5rem;
+    padding:1rem 2rem 3rem;
+    max-width:1200px;
+    margin:0 auto;
+  }
+
+  @media(max-width:900px){
+    .grid{grid-template-columns:1fr;max-width:480px}
+    .header{padding:1.25rem 1.25rem}
+  }
+
+  @media(max-width:480px){
+    .header-title{font-size:1.2rem}
+    .grid{padding:0 1rem 2rem;gap:1rem}
+    .header{padding:1rem}
+  }
+
+  /* ── Card ── */
+  .card{
+    background:var(--surface);
+    border-radius:1.25rem;
+    padding:1.5rem;
+    box-shadow:var(--shadow);
+    transition:all .4s ease;
+    border:1px solid var(--border);
+    animation:cardIn .6s ease both;
+    display:flex;flex-direction:column;gap:1rem;
+    position:relative;overflow:hidden;
+  }
+
+  .card:nth-child(1){animation-delay:0s}
+  .card:nth-child(2){animation-delay:.15s}
+  .card:nth-child(3){animation-delay:.3s}
+
+  @keyframes cardIn{
+    from{opacity:0;transform:translateY(24px)}
+    to{opacity:1;transform:translateY(0)}
+  }
+
+  .card:hover{box-shadow:var(--shadow-hover)}
+
+  /* ── City accent bar ── */
+  .card::before{
+    content:'';
+    position:absolute;top:0;left:0;right:0;
+    height:4px;
+    border-radius:1.25rem 1.25rem 0 0;
+  }
+
+  .card.paris::before{background:var(--accent-paris)}
+  .card.tokyo::before{background:var(--accent-tokyo)}
+  .card.nyc::before{background:var(--accent-nyc)}
+
+  /* ── City Header ── */
+  .city-header{display:flex;align-items:center;justify-content:space-between}
+
+  .city-name{
+    font-size:1.15rem;font-weight:700;
+    display:flex;align-items:center;gap:.4rem;
+  }
+
+  .city-flag{font-size:1.3rem}
+
+  .city-time{
+    font-size:.78rem;color:var(--text-secondary);
+    background:var(--badge-bg);
+    padding:.25rem .65rem;border-radius:1rem;
+  }
+
+  /* ── Main Weather ── */
+  .weather-main{
+    display:flex;align-items:center;gap:.75rem;
+  }
+
+  .weather-icon{
+    font-size:3rem;line-height:1;
+    filter:drop-shadow(0 2px 4px rgba(0,0,0,.1));
+  }
+
+  .weather-temp{
+    font-size:3rem;font-weight:800;
+    letter-spacing:-0.03em;line-height:1;
+  }
+
+  .weather-desc{
+    font-size:.82rem;color:var(--text-secondary);
+    margin-top:.2rem;
+  }
+
+  /* ── Details row ── */
+  .details{
+    display:grid;grid-template-columns:1fr 1fr;
+    gap:.6rem;
+  }
+
+  .detail-item{
+    display:flex;align-items:center;gap:.5rem;
+    font-size:.82rem;color:var(--text-secondary);
+    background:var(--badge-bg);
+    padding:.5rem .7rem;border-radius:.75rem;
+  }
+
+  .detail-icon{font-size:1rem;flex-shrink:0}
+  .detail-val{font-weight:600;color:var(--text)}
+
+  /* ── Chart ── */
+  .chart-wrap{position:relative}
+
+  .chart-wrap svg{width:100%;height:auto;display:block}
+
+  .chart-line{
+    fill:none;stroke-width:2.5;
+    stroke-linecap:round;stroke-linejoin:round;
+    stroke-dasharray:1000;stroke-dashoffset:1000;
+    animation:drawLine 1.2s ease forwards;
+  }
+
+  .card:nth-child(1) .chart-line{animation-delay:.3s}
+  .card:nth-child(2) .chart-line{animation-delay:.45s}
+  .card:nth-child(3) .chart-line{animation-delay:.6s}
+
+  @keyframes drawLine{to{stroke-dashoffset:0}}
+
+  .chart-line.paris-line{stroke:var(--accent-paris)}
+  .chart-line.tokyo-line{stroke:var(--accent-tokyo)}
+  .chart-line.nyc-line{stroke:var(--accent-nyc)}
+
+  .chart-dot{
+    animation:dotPop .35s ease both;
+  }
+  .chart-dot.paris-dot{fill:var(--accent-paris)}
+  .chart-dot.tokyo-dot{fill:var(--accent-tokyo)}
+  .chart-dot.nyc-dot{fill:var(--accent-nyc)}
+
+  .card:nth-child(1) .chart-dot:nth-child(2){animation-delay:.45s}
+  .card:nth-child(1) .chart-dot:nth-child(3){animation-delay:.55s}
+  .card:nth-child(1) .chart-dot:nth-child(4){animation-delay:.65s}
+  .card:nth-child(1) .chart-dot:nth-child(5){animation-delay:.75s}
+  .card:nth-child(1) .chart-dot:nth-child(6){animation-delay:.85s}
+  .card:nth-child(2) .chart-dot:nth-child(2){animation-delay:.6s}
+  .card:nth-child(2) .chart-dot:nth-child(3){animation-delay:.7s}
+  .card:nth-child(2) .chart-dot:nth-child(4){animation-delay:.8s}
+  .card:nth-child(2) .chart-dot:nth-child(5){animation-delay:.9s}
+  .card:nth-child(2) .chart-dot:nth-child(6){animation-delay:1s}
+  .card:nth-child(3) .chart-dot:nth-child(2){animation-delay:.75s}
+  .card:nth-child(3) .chart-dot:nth-child(3){animation-delay:.85s}
+  .card:nth-child(3) .chart-dot:nth-child(4){animation-delay:.95s}
+  .card:nth-child(3) .chart-dot:nth-child(5){animation-delay:1.05s}
+  .card:nth-child(3) .chart-dot:nth-child(6){animation-delay:1.15s}
+
+  @keyframes dotPop{
+    from{transform:scale(0);opacity:0}
+    to{transform:scale(1);opacity:1}
+  }
+
+  .chart-labels{
+    display:flex;justify-content:space-between;
+    font-size:.7rem;color:var(--text-secondary);
+    padding:0 .25rem;margin-top:.3rem;
+  }
+
+  .chart-temps{
+    display:flex;justify-content:space-between;
+    font-size:.7rem;font-weight:600;color:var(--text);
+    padding:0 .25rem;
+  }
+
+  /* ── Focus ── */
+  .card:focus-within{box-shadow:var(--shadow-hover)}
+  button:focus-visible,a:focus-visible{outline:2px solid var(--accent-nyc);outline-offset:2px;border-radius:4px}
+
+  /* ── Screen reader only ── */
+  .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+
+  /* ── Footer note ── */
+  .footer-note{
+    text-align:center;padding:0 2rem 2rem;
+    font-size:.75rem;color:var(--text-secondary);
+    max-width:1200px;margin:0 auto;
+  }
+</style>
+</head>
+<body data-theme="light">
+
+<header class="header" role="banner">
+  <h1 class="header-title">🌍 Météo voyage</h1>
+  <div class="header-controls">
+    <div class="unit-toggle" role="radiogroup" aria-label="Unité de température">
+      <button class="unit-btn" id="btn-celsius" role="radio" aria-checked="true" aria-pressed="true" aria-label="Degrés Celsius">°C</button>
+      <button class="unit-btn" id="btn-fahrenheit" role="radio" aria-checked="false" aria-pressed="false" aria-label="Degrés Fahrenheit">°F</button>
+    </div>
+    <button class="theme-btn" id="theme-toggle" aria-label="Basculer thème sombre" aria-pressed="false" title="Thème sombre">
+      <span class="icon-sun" aria-hidden="true">☀️</span>
+      <span class="icon-moon" aria-hidden="true">🌙</span>
+    </button>
+  </div>
+</header>
+
+<main class="grid" role="main" aria-label="Tableau de bord météo — 3 villes">
+
+  <!-- ─── PARIS ─── -->
+  <article class="card paris" tabindex="0" aria-labelledby="paris-heading">
+    <div class="city-header">
+      <h2 class="city-name" id="paris-heading"><span class="city-flag" aria-hidden="true">🇫🇷</span> Paris</h2>
+      <span class="city-time" aria-label="Heure locale 14:30">🕐 14:30</span>
+    </div>
+    <div class="weather-main">
+      <span class="weather-icon" aria-hidden="true">⛅</span>
+      <div>
+        <div class="weather-temp" data-city="paris" data-temp-c="22">22°C</div>
+        <div class="weather-desc">Partiellement nuageux</div>
+      </div>
+    </div>
+    <div class="details">
+      <div class="detail-item"><span class="detail-icon" aria-hidden="true">💧</span> <span>Humidité</span> <span class="detail-val" data-city="paris" data-field="humidity">58%</span></div>
+      <div class="detail-item"><span class="detail-icon" aria-hidden="true">🌬️</span> <span>Vent</span> <span class="detail-val" data-city="paris" data-field="wind" data-wind-kph="14">14 km/h</span></div>
+    </div>
+    <div class="chart-wrap" aria-label="Prévision 5 jours — mini courbe de température">
+      <svg viewBox="0 0 300 90" role="img" aria-label="Courbe des températures sur 5 jours pour Paris">
+        <defs>
+          <linearGradient id="grad-paris" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#e74c3c" stop-opacity=".15"/>
+            <stop offset="100%" stop-color="#e74c3c" stop-opacity="0"/>
+          </linearGradient>
+        </defs>
+        <path class="chart-line paris-line"
+          d="M15,55 L77,48 L139,60 L201,38 L285,42"
+          data-city="paris" data-points="22,19,24,17,20"
+          stroke-dasharray="400" stroke-dashoffset="400"/>
+        <polygon points="15,55 77,48 139,60 201,38 285,42 285,90 15,90" fill="url(#grad-paris)"/>
+        <circle cx="15" cy="55" r="4" class="chart-dot paris-dot"/>
+        <circle cx="77" cy="48" r="4" class="chart-dot paris-dot"/>
+        <circle cx="139" cy="60" r="4" class="chart-dot paris-dot"/>
+        <circle cx="201" cy="38" r="4" class="chart-dot paris-dot"/>
+        <circle cx="285" cy="42" r="4" class="chart-dot paris-dot"/>
+      </svg>
+      <div class="chart-labels"><span>Lun</span><span>Mar</span><span>Mer</span><span>Jeu</span><span>Ven</span></div>
+      <div class="chart-temps" data-city="paris" data-field="forecast-c">
+        <span>22°</span><span>19°</span><span>24°</span><span>17°</span><span>20°</span>
+      </div>
+    </div>
+  </article>
+
+  <!-- ─── TOKYO ─── -->
+  <article class="card tokyo" tabindex="0" aria-labelledby="tokyo-heading">
+    <div class="city-header">
+      <h2 class="city-name" id="tokyo-heading"><span class="city-flag" aria-hidden="true">🇯🇵</span> Tokyo</h2>
+      <span class="city-time" aria-label="Heure locale 22:30">🕐 22:30</span>
+    </div>
+    <div class="weather-main">
+      <span class="weather-icon" aria-hidden="true">🌙</span>
+      <div>
+        <div class="weather-temp" data-city="tokyo" data-temp-c="28">28°C</div>
+        <div class="weather-desc">Ciel dégagé</div>
+      </div>
+    </div>
+    <div class="details">
+      <div class="detail-item"><span class="detail-icon" aria-hidden="true">💧</span> <span>Humidité</span> <span class="detail-val" data-city="tokyo" data-field="humidity">72%</span></div>
+      <div class="detail-item"><span class="detail-icon" aria-hidden="true">🌬️</span> <span>Vent</span> <span class="detail-val" data-city="tokyo" data-field="wind" data-wind-kph="9">9 km/h</span></div>
+    </div>
+    <div class="chart-wrap" aria-label="Prévision 5 jours — mini courbe de température">
+      <svg viewBox="0 0 300 90" role="img" aria-label="Courbe des températures sur 5 jours pour Tokyo">
+        <defs>
+          <linearGradient id="grad-tokyo" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#e84393" stop-opacity=".15"/>
+            <stop offset="100%" stop-color="#e84393" stop-opacity="0"/>
+          </linearGradient>
+        </defs>
+        <path class="chart-line tokyo-line"
+          d="M15,35 L77,42 L139,30 L201,50 L285,28"
+          data-city="tokyo" data-points="29,28,30,26,31"
+          stroke-dasharray="400" stroke-dashoffset="400"/>
+        <polygon points="15,35 77,42 139,30 201,50 285,28 285,90 15,90" fill="url(#grad-tokyo)"/>
+        <circle cx="15" cy="35" r="4" class="chart-dot tokyo-dot"/>
+        <circle cx="77" cy="42" r="4" class="chart-dot tokyo-dot"/>
+        <circle cx="139" cy="30" r="4" class="chart-dot tokyo-dot"/>
+        <circle cx="201" cy="50" r="4" class="chart-dot tokyo-dot"/>
+        <circle cx="285" cy="28" r="4" class="chart-dot tokyo-dot"/>
+      </svg>
+      <div class="chart-labels"><span>Lun</span><span>Mar</span><span>Mer</span><span>Jeu</span><span>Ven</span></div>
+      <div class="chart-temps" data-city="tokyo" data-field="forecast-c">
+        <span>29°</span><span>28°</span><span>30°</span><span>26°</span><span>31°</span>
+      </div>
+    </div>
+  </article>
+
+  <!-- ─── NEW YORK ─── -->
+  <article class="card nyc" tabindex="0" aria-labelledby="nyc-heading">
+    <div class="city-header">
+      <h2 class="city-name" id="nyc-heading"><span class="city-flag" aria-hidden="true">🇺🇸</span> New York</h2>
+      <span class="city-time" aria-label="Heure locale 09:30">🕐 09:30</span>
+    </div>
+    <div class="weather-main">
+      <span class="weather-icon" aria-hidden="true">🌤️</span>
+      <div>
+        <div class="weather-temp" data-city="nyc" data-temp-c="26">26°C</div>
+        <div class="weather-desc">Ensoleillé</div>
+      </div>
+    </div>
+    <div class="details">
+      <div class="detail-item"><span class="detail-icon" aria-hidden="true">💧</span> <span>Humidité</span> <span class="detail-val" data-city="nyc" data-field="humidity">45%</span></div>
+      <div class="detail-item"><span class="detail-icon" aria-hidden="true">🌬️</span> <span>Vent</span> <span class="detail-val" data-city="nyc" data-field="wind" data-wind-kph="22">22 km/h</span></div>
+    </div>
+    <div class="chart-wrap" aria-label="Prévision 5 jours — mini courbe de température">
+      <svg viewBox="0 0 300 90" role="img" aria-label="Courbe des températures sur 5 jours pour New York">
+        <defs>
+          <linearGradient id="grad-nyc" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#0984e3" stop-opacity=".15"/>
+            <stop offset="100%" stop-color="#0984e3" stop-opacity="0"/>
+          </linearGradient>
+        </defs>
+        <path class="chart-line nyc-line"
+          d="M15,45 L77,38 L139,52 L201,35 L285,48"
+          data-city="nyc" data-points="27,28,25,29,26"
+          stroke-dasharray="400" stroke-dashoffset="400"/>
+        <polygon points="15,45 77,38 139,52 201,35 285,48 285,90 15,90" fill="url(#grad-nyc)"/>
+        <circle cx="15" cy="45" r="4" class="chart-dot nyc-dot"/>
+        <circle cx="77" cy="38" r="4" class="chart-dot nyc-dot"/>
+        <circle cx="139" cy="52" r="4" class="chart-dot nyc-dot"/>
+        <circle cx="201" cy="35" r="4" class="chart-dot nyc-dot"/>
+        <circle cx="285" cy="48" r="4" class="chart-dot nyc-dot"/>
+      </svg>
+      <div class="chart-labels"><span>Lun</span><span>Mar</span><span>Mer</span><span>Jeu</span><span>Ven</span></div>
+      <div class="chart-temps" data-city="nyc" data-field="forecast-c">
+        <span>27°</span><span>28°</span><span>25°</span><span>29°</span><span>26°</span>
+      </div>
+    </div>
+  </article>
+
+</main>
+
+<footer class="footer-note" role="contentinfo">
+  Données factices — démonstration uniquement
+</footer>
+
+<script>
+(function(){
+  'use strict';
+
+  var unit = 'C'; // 'C' or 'F'
+  var theme = 'light';
+
+  // Raw data in Celsius
+  var dataC = {
+    paris: {temp:22, forecast:[22,19,24,17,20]},
+    tokyo: {temp:28, forecast:[29,28,30,26,31]},
+    nyc:   {temp:26, forecast:[27,28,25,29,26]}
+  };
+
+  var windKph = {paris:14, tokyo:9, nyc:22};
+
+  function cToF(c){ return Math.round(c * 9/5 + 32); }
+
+  function updateTemps(){
+    var temps = document.querySelectorAll('.weather-temp');
+    for(var i=0;i<temps.length;i++){
+      var el = temps[i];
+      var city = el.getAttribute('data-city');
+      var c = dataC[city].temp;
+      var v = unit==='C' ? c : cToF(c);
+      el.textContent = v + '°' + unit;
+    }
+    // forecast labels
+    var frows = document.querySelectorAll('.chart-temps');
+    for(var j=0;j<frows.length;j++){
+      var row = frows[j];
+      var city = row.getAttribute('data-city');
+      var fc = dataC[city].forecast;
+      var spans = row.querySelectorAll('span');
+      for(var k=0;k<spans.length;k++){
+        var cv = fc[k];
+        spans[k].textContent = (unit==='C' ? cv : cToF(cv)) + '°';
+      }
+    }
+  }
+
+  function updateWind(){
+    var winds = document.querySelectorAll('[data-field="wind"]');
+    for(var i=0;i<winds.length;i++){
+      var el = winds[i];
+      var city = el.getAttribute('data-city');
+      var kph = windKph[city];
+      if(unit==='C'){
+        el.textContent = kph + ' km/h';
+      } else {
+        el.textContent = Math.round(kph * 0.621371) + ' mph';
+      }
+    }
+  }
+
+  function setUnit(u){
+    unit = u;
+    updateTemps();
+    updateWind();
+    // aria
+    document.getElementById('btn-celsius').setAttribute('aria-pressed', u==='C'?'true':'false');
+    document.getElementById('btn-celsius').setAttribute('aria-checked', u==='C'?'true':'false');
+    document.getElementById('btn-fahrenheit').setAttribute('aria-pressed', u==='F'?'true':'false');
+    document.getElementById('btn-fahrenheit').setAttribute('aria-checked', u==='F'?'true':'false');
+  }
+
+  function setTheme(t){
+    theme = t;
+    document.documentElement.setAttribute('data-theme', t);
+    var btn = document.getElementById('theme-toggle');
+    btn.setAttribute('aria-pressed', t==='dark'?'true':'false');
+    btn.setAttribute('aria-label', t==='dark' ? 'Basculer thème clair' : 'Basculer thème sombre');
+    try{localStorage.setItem('weather-dash-theme',t);}catch(e){}
+  }
+
+  // Event listeners
+  document.getElementById('btn-celsius').addEventListener('click',function(){setUnit('C')});
+  document.getElementById('btn-fahrenheit').addEventListener('click',function(){setUnit('F')});
+  document.getElementById('theme-toggle').addEventListener('click',function(){
+    setTheme(theme==='light'?'dark':'light');
+  });
+
+  // Keyboard for theme toggle
+  document.getElementById('theme-toggle').addEventListener('keydown',function(e){
+    if(e.key==='Enter'||e.key===' '){e.preventDefault();setTheme(theme==='light'?'dark':'light');}
+  });
+
+  // Keyboard for unit toggle
+  document.getElementById('btn-celsius').addEventListener('keydown',function(e){
+    if(e.key==='Enter'||e.key===' '){e.preventDefault();setUnit('C');}
+  });
+  document.getElementById('btn-fahrenheit').addEventListener('keydown',function(e){
+    if(e.key==='Enter'||e.key===' '){e.preventDefault();setUnit('F');}
+  });
+
+  // Load saved theme
+  try{
+    var saved = localStorage.getItem('weather-dash-theme');
+    if(saved==='dark') setTheme('dark');
+  }catch(e){}
+
+})();
+</script>
+</body>
+</html>
